@@ -28,12 +28,13 @@ def stdin_is_pipe() -> bool:
 def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     no_gui = "--no-gui" in sys.argv
+    force_gui = "--gui" in sys.argv  # plain app even when stdin isn't a TTY
 
     model = WandModel()
     if args:
         model.open(args[0])
 
-    mcp_mode = stdin_is_pipe()
+    mcp_mode = stdin_is_pipe() and not force_gui
     shutdown = threading.Event()
 
     if not mcp_mode:
