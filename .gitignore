@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+tests/out_core.png
+tests/test_input.png
