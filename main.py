@@ -1,20 +1,22 @@
-"""Magic Wand — background remover with a live window and an MCP interface.
+"""Magic Wand — background remover with live windows and an MCP interface.
 
 Run modes (auto-detected):
   - Spawned by an MCP client (stdin is a pipe): MCP server runs on a
-    background thread, the live viewer window opens on the main thread.
+    background thread, live viewer windows open on the main thread —
+    one window per open canvas, so parallel agents can each be watched.
     When the client disconnects, the app exits.
   - Run from a console/double-click (stdin is a TTY): plain GUI app, no MCP.
 
-Usage: python main.py [image.png] [--no-gui]
+Usage: python main.py [image.png ...] [--no-gui]
 """
 
 from __future__ import annotations
 
 import sys
 import threading
+from pathlib import Path
 
-from magicwand.core import WandModel
+from magicwand.core import CanvasRegistry
 from magicwand.server import build_server
 
 
@@ -30,9 +32,9 @@ def main() -> None:
     no_gui = "--no-gui" in sys.argv
     force_gui = "--gui" in sys.argv  # plain app even when stdin isn't a TTY
 
-    model = WandModel()
-    if args:
-        model.open(args[0])
+    registry = CanvasRegistry()
+    for path in args:
+        registry.ensure(Path(path).stem).open(path)
 
     mcp_mode = stdin_is_pipe() and not force_gui
     shutdown = threading.Event()
@@ -40,10 +42,12 @@ def main() -> None:
     if not mcp_mode:
         from magicwand.gui import WandApp
 
-        WandApp(model, mcp_mode=False, shutdown=shutdown).run()
+        if not args:
+            registry.ensure("canvas")  # empty window to Open into
+        WandApp(registry, mcp_mode=False, shutdown=shutdown).run()
         return
 
-    server = build_server(model)
+    server = build_server(registry)
 
     def run_server() -> None:
         try:
@@ -63,7 +67,7 @@ def main() -> None:
     try:
         from magicwand.gui import WandApp
 
-        WandApp(model, mcp_mode=True, shutdown=shutdown).run()
+        WandApp(registry, mcp_mode=True, shutdown=shutdown).run()
     except Exception as exc:
         print(
             f"magic-wand: GUI unavailable ({exc}); running headless", file=sys.stderr
